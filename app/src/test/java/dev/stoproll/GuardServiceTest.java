@@ -166,4 +166,31 @@ public class GuardServiceTest {
         assertTrue(foreground.getGesturesDispatched().isEmpty());
         assertNull(overlay());
     }
+
+    @Test public void overlayEventsDoNotCauseGuardToReattach() {
+        navigate("sample.app", true);
+        View surface = overlay();
+        assertNotNull(surface);
+        AccessibilityEvent event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
+        event.setPackageName(service.getPackageName());
+        service.onAccessibilityEvent(event);
+        idle(100);
+        assertSame(surface, overlay());
+    }
+
+    @Test public void passwordAndCommentPanelSuspendGuard() {
+        navigate("sample.app", true);
+        assertNotNull(overlay());
+        foreground.root.setPassword(true);
+        idle(900);
+        assertNull(overlay());
+        navigate("sample.app", true);
+        AccessibilityNodeInfo panel = AccessibilityNodeInfo.obtain();
+        panel.setViewIdResourceName("sample.app:id/comment_sheet");
+        panel.setVisibleToUser(true);
+        panel.setBoundsInScreen(new Rect(0, 270, 400, 840));
+        shadowOf(foreground.root).addChild(panel);
+        idle(900);
+        assertNull(overlay());
+    }
 }

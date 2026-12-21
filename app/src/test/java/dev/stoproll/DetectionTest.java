@@ -65,6 +65,17 @@ public class DetectionTest {
         assertFalse(signals.matches());
     }
 
+    @Test public void fullHeightVideoAndBottomActionsRequirePagingOrScrolling() {
+        VideoSignals signals = new VideoSignals("com.xingin.xhs", "example.Detail");
+        signals.add("", "SurfaceView", "", false, false, 0, .05f, 1, .90f);
+        signals.add("", "", "点赞", false, false, .52f, .91f, .64f, .98f);
+        signals.add("", "", "收藏", false, false, .67f, .91f, .78f, .98f);
+        signals.add("", "", "评论", false, false, .81f, .91f, .97f, .98f);
+        assertFalse(signals.matches());
+        signals.add("", "RecyclerView", "", true, false, 0, 0, 1, 1);
+        assertTrue(signals.matches());
+    }
+
     @Test public void commentSheetAndEditingTakePriority() {
         VideoSignals sheet = new VideoSignals("com.xingin.xhs", "com.xingin.VideoFeedActivity");
         assertTrue(sheet.matches());

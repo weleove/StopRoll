@@ -48,7 +48,12 @@ public final class VideoGuardService extends AccessibilityService
         if (guard == null || !prefs.enabled()) return;
         int type = event.getEventType();
         String pkg = string(event.getPackageName());
-        if (pkg.equals(getPackageName()) && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        // Our non-focusable overlay can emit window events too. Recheck focus without
+        // tearing it down and triggering another add/remove cycle.
+        if (pkg.equals(getPackageName())) {
+            if (guard.showing() && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) schedule(0);
+            return;
+        }
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (guard.showing() && !pkg.equals(lastPackage)) guard.hide();
             String name = string(event.getClassName());

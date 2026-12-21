@@ -10,8 +10,8 @@ final class VideoSignals {
     private static final Pattern COMMENT_HEADING =
             Pattern.compile("(?:共\\s*)?[0-9.,万千亿kKwW+ ]+条?评论|评论\\s*[(（]?[0-9.,万千亿kKwW+ ]+[)）]?");
     private final boolean knownPlayer;
-    private boolean shortFeed, player, paging, scrolling, panel;
-    private int actions, sideActions, sideCounts;
+    private boolean shortFeed, player, largePlayer, paging, scrolling, panel;
+    private int actions, sideActions, bottomActions, sideCounts;
     private float topControl = 1, bottomControl;
 
     VideoSignals(String pkg, String activity) {
@@ -50,10 +50,13 @@ final class VideoSignals {
             shortFeed |= feedName(key) || feedName(cls);
         }
         if (w >= .70f && h >= .32f) {
-            player |= has(key, "videoview", "player", "videocontainer", "videosurface",
+            boolean media = has(key, "videoview", "player", "videocontainer", "videosurface",
                     "videoarea", "videolayout", "videorender")
                     || has(cls, "videoview", "surfaceview", "textureview", "player");
+            player |= media;
+            largePlayer |= full && media;
         }
+        largePlayer |= cls.endsWith("seekbar") && w > .65f && top > .76f;
         player |= has(key, "playpause", "videoprogress", "videoseek", "playerprogress")
                 || cls.endsWith("seekbar") && w > .50f && top > .55f
                 || has(text, "暂停播放", "播放视频", "暂停视频", "继续播放", "pause video", "play video")
@@ -64,6 +67,7 @@ final class VideoSignals {
         if (!small) return;
         int action = action(key, text);
         actions |= action;
+        if (top > .76f) bottomActions |= action;
         if (side && (action != 0 || (!text.isEmpty() && COUNT.matcher(text).matches()))) {
             sideActions |= action;
             if (action == 0) sideCounts++;
@@ -85,6 +89,7 @@ final class VideoSignals {
                 && (side >= 2 || side + sideCounts >= 3);
         return knownPlayer
                 || (shortFeed && (player || paging || (scrolling && total >= 2) || rail))
+                || (largePlayer && (paging || scrolling) && Integer.bitCount(bottomActions) >= 2)
                 || (player && rail && (paging || scrolling || total >= 2));
     }
 

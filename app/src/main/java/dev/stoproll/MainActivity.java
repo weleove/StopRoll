@@ -118,7 +118,9 @@ public final class MainActivity extends Activity {
                 : active ? "自动识别竖屏短视频，拦住下一次习惯性的滑动。"
                 : "已暂停所有应用的自动识别和手动防滑。");
         primary.setText(!connected ? "前往无障碍设置" : active ? "暂停防滑" : "恢复防滑");
-        scopeInfo.setText(getString(R.string.scope_info, prefs.excluded().size()));
+        scopeInfo.setText(prefs.excluded().equals(Scope.DEFAULT_EXCLUSIONS)
+                ? "默认排除抖音、快手、TikTok 等版本"
+                : getString(R.string.scope_info, prefs.excluded().size()));
     }
 
     private void openSettings() {
