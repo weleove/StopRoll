@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StopRoll</string>
+    <string name="tile_name">本页防滑</string>
+    <string name="service_description">识别前台应用中的竖屏短视频，拦截播放区域的滑动，转发你的轻点。排除名单内的应用不检测。只在本机分析页面控件，不保存页面内容，不联网。</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#F4F6F1</item>
+        <item name="android:colorAccent">#116854</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">#F4F6F1</item>
+        <item name="android:navigationBarColor">#F4F6F1</item>
+    </style>
+</resources>
