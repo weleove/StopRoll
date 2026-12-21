@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+def localKey = rootProject.file('signing/stoproll.p12')
+def localPassword = rootProject.file('signing/password.txt')
+
 android {
     namespace 'dev.stoproll'
     compileSdk 36
@@ -12,6 +15,23 @@ android {
         targetSdk 36
         versionCode 1
         versionName '0.1.0'
+    }
+
+    if (localKey.isFile() && localPassword.isFile()) {
+        signingConfigs {
+            localRelease {
+                storeFile localKey
+                storeType 'PKCS12'
+                storePassword localPassword.getText('UTF-8').trim()
+                keyAlias 'stoproll'
+                keyPassword storePassword
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig signingConfigs.localRelease
+            }
+        }
     }
 
     compileOptions {
@@ -26,5 +46,5 @@ android {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.robolectric:robolectric:4.15.1'
+    testImplementation 'org.robolectric:robolectric:4.18.1'
 }
