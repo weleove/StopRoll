@@ -72,6 +72,7 @@ public final class ExclusionsActivity extends Activity {
         help = ui.text("正在读取可启动的应用…", 14, MUTED, false);
         ui.add(content, help, 16);
         search = new EditText(this);
+        search.setId(android.R.id.input);
         search.setSingleLine();
         search.setHint("搜索应用名称，或输入完整包名");
         search.setTextSize(15);

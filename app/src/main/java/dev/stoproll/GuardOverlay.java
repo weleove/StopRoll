@@ -36,7 +36,8 @@ final class GuardOverlay {
     private int generation;
     private boolean manual;
 
-    @SuppressLint("ClickableViewAccessibility")
+    // Screen coordinates are physical (x=0 on the left) even in RTL layouts.
+    @SuppressLint({"ClickableViewAccessibility", "RtlHardcoded"})
     GuardOverlay(VideoGuardService service, Handler main) {
         this.service = service;
         this.main = main;

@@ -1,0 +1,169 @@
+package dev.stoproll;
+
+import android.accessibilityservice.AccessibilityService;
+import android.graphics.Rect;
+import android.os.Looper;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowAccessibilityService;
+import org.robolectric.shadows.ShadowWindowManagerImpl;
+
+import java.time.Duration;
+import java.util.Collections;
+
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, qualifiers = "w400dp-h840dp-port-mdpi", shadows = GuardServiceTest.Foreground.class)
+public class GuardServiceTest {
+    @Implements(AccessibilityService.class)
+    public static class Foreground extends ShadowAccessibilityService {
+        AccessibilityNodeInfo root;
+
+        @Implementation protected AccessibilityNodeInfo getRootInActiveWindow() {
+            return root;
+        }
+    }
+
+    private VideoGuardService service;
+    private Foreground foreground;
+    private ShadowWindowManagerImpl manager;
+
+    @Before public void setup() {
+        service = Robolectric.setupService(VideoGuardService.class);
+        foreground = Shadow.extract(service);
+        manager = Shadow.extract(service.getSystemService(WindowManager.class));
+        foreground.setCanDispatchGestures(true);
+        service.onServiceConnected();
+    }
+
+    @After public void stop() {
+        service.onDestroy();
+        assertNull(VideoGuardService.current);
+    }
+
+    private static void idle(int ms) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms));
+    }
+
+    private void navigate(String pkg, boolean feed) {
+        AccessibilityWindowInfo window = AccessibilityWindowInfo.obtain();
+        shadowOf(window).setFocused(true);
+        shadowOf(window).setActive(true);
+        shadowOf(window).setId(11);
+        shadowOf(window).setType(AccessibilityWindowInfo.TYPE_APPLICATION);
+        AccessibilityNodeInfo root = AccessibilityNodeInfo.obtain();
+        root.setPackageName(pkg);
+        root.setClassName(feed ? "androidx.viewpager.widget.ViewPager" : "android.widget.ListView");
+        root.setViewIdResourceName(pkg + (feed ? ":id/short_video_root" : ":id/home"));
+        root.setVisibleToUser(true);
+        root.setBoundsInScreen(new Rect(0, 0, 400, 840));
+        shadowOf(root).setAccessibilityWindowInfo(window);
+        foreground.root = root;
+        foreground.setWindows(Collections.singletonList(window));
+        AccessibilityEvent change = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
+        change.setPackageName(pkg);
+        change.setClassName(pkg + ".Home");
+        service.onAccessibilityEvent(change);
+        idle(100);
+    }
+
+    private ViewGroup overlay() {
+        for (View v : manager.getViews()) {
+            if (v.getLayoutParams() instanceof WindowManager.LayoutParams p
+                    && p.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) return (ViewGroup) v;
+        }
+        return null;
+    }
+
+    @Test public void feedOnlyAndNoLeakingIntoNextApp() {
+        navigate("sample.news", false);
+        assertNull(overlay());
+        navigate("sample.news", true);
+        assertNotNull(overlay());
+        navigate("com.smile.gifmaker", true);
+        assertNull(overlay());
+        navigate("sample.news", true);
+        assertNotNull(overlay());
+        navigate("sample.news", false);
+        assertNull(overlay());
+    }
+
+    @Test public void pauseExclusionAndUserDismissal() {
+        Preferences prefs = new Preferences(service);
+        navigate("sample.video", true);
+        assertNotNull(overlay());
+        prefs.setEnabled(false);
+        idle(50);
+        assertNull(overlay());
+        prefs.setEnabled(true);
+        idle(50);
+        assertNotNull(overlay());
+        prefs.exclude("sample.video", true);
+        idle(50);
+        assertNull(overlay());
+        prefs.exclude("sample.video", false);
+        idle(50);
+        overlay().getChildAt(0).performClick();
+        idle(1000);
+        assertNull(overlay());
+    }
+
+    @Test public void manualModeCanCoverUnknownPagesButNeverExcludedApps() {
+        navigate("sample.any", false);
+        assertNull(overlay());
+        service.requestManual();
+        idle(300);
+        assertNotNull(overlay());
+        navigate("com.ss.android.ugc.aweme", false);
+        assertNull(overlay());
+        service.requestManual();
+        idle(300);
+        assertNull(overlay());
+    }
+
+    private void touch(int action, int y, int ms) {
+        MotionEvent event = MotionEvent.obtain(100, 100 + ms, action, 120, y, 0);
+        assertTrue(overlay().dispatchTouchEvent(event));
+        event.recycle();
+    }
+
+    @Test public void verticalSwipeNeverReplayedButStationaryTapIs() {
+        navigate("sample.any", true);
+        touch(MotionEvent.ACTION_DOWN, 440, 0);
+        touch(MotionEvent.ACTION_MOVE, 300, 50);
+        touch(MotionEvent.ACTION_UP, 150, 80);
+        idle(200);
+        assertTrue(foreground.getGesturesDispatched().isEmpty());
+        touch(MotionEvent.ACTION_DOWN, 240, 0);
+        touch(MotionEvent.ACTION_UP, 242, 70);
+        idle(200);
+        assertEquals(1, foreground.getGesturesDispatched().size());
+    }
+
+    @Test public void changingWindowCancelsPendingTap() {
+        navigate("sample.app", true);
+        touch(MotionEvent.ACTION_DOWN, 200, 0);
+        touch(MotionEvent.ACTION_UP, 200, 50);
+        navigate("com.android.settings", false);
+        assertTrue(foreground.getGesturesDispatched().isEmpty());
+        assertNull(overlay());
+    }
+}
