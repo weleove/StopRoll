@@ -10,6 +10,7 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
+import android.widget.TextView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -93,6 +94,10 @@ public class GuardServiceTest {
         return null;
     }
 
+    private TextView badge() {
+        return (TextView) overlay().getChildAt(0);
+    }
+
     @Test public void feedOnlyAndNoLeakingIntoNextApp() {
         navigate("sample.news", false);
         assertNull(overlay());
@@ -121,7 +126,10 @@ public class GuardServiceTest {
         assertNull(overlay());
         prefs.exclude("sample.video", false);
         idle(50);
-        overlay().getChildAt(0).performClick();
+        touch(MotionEvent.ACTION_DOWN, 280, 0);
+        touch(MotionEvent.ACTION_UP, 100, 60);
+        assertEquals(View.VISIBLE, badge().getVisibility());
+        badge().performClick();
         idle(1000);
         assertNull(overlay());
     }
@@ -132,6 +140,13 @@ public class GuardServiceTest {
         service.requestManual();
         idle(300);
         assertNotNull(overlay());
+        assertEquals(View.VISIBLE, badge().getVisibility());
+        assertTrue(badge().getText().toString().contains("手动防滑"));
+        touch(MotionEvent.ACTION_DOWN, 350, 0);
+        touch(MotionEvent.ACTION_UP, 150, 80);
+        idle(3100);
+        assertEquals(View.VISIBLE, badge().getVisibility());
+        assertTrue(badge().getText().toString().contains("手动防滑"));
         navigate("com.ss.android.ugc.aweme", false);
         assertNull(overlay());
         service.requestManual();
@@ -140,9 +155,75 @@ public class GuardServiceTest {
     }
 
     private void touch(int action, int y, int ms) {
-        MotionEvent event = MotionEvent.obtain(100, 100 + ms, action, 120, y, 0);
+        touch(action, 120, y, ms);
+    }
+
+    private void touch(int action, int x, int y, int ms) {
+        MotionEvent event = MotionEvent.obtain(100, 100 + ms, action, x, y, 0);
         assertTrue(overlay().dispatchTouchEvent(event));
         event.recycle();
+    }
+
+    @Test public void openingAndTappingTheHiddenBadgeAreaDoNotShowOrDismissIt() {
+        navigate("sample.any", true);
+        assertEquals(View.GONE, badge().getVisibility());
+        idle(3500);
+        assertEquals(View.GONE, badge().getVisibility());
+        touch(MotionEvent.ACTION_DOWN, 180, 20, 0);
+        touch(MotionEvent.ACTION_MOVE, 180, 22, 30);
+        touch(MotionEvent.ACTION_UP, 180, 22, 60);
+        idle(200);
+        assertEquals(1, foreground.getGesturesDispatched().size());
+        assertEquals(View.GONE, badge().getVisibility());
+    }
+
+    @Test public void showDuringDragThenHideOnlyTheReminderAndAllowAnotherSwipe() {
+        navigate("sample.app", true);
+        View surface = overlay();
+        touch(MotionEvent.ACTION_DOWN, 440, 0);
+        touch(MotionEvent.ACTION_MOVE, 439, 10);
+        assertEquals(View.GONE, badge().getVisibility());
+        touch(MotionEvent.ACTION_MOVE, 250, 50);
+        assertEquals(View.VISIBLE, badge().getVisibility());
+        assertTrue(badge().getText().toString().contains("已拦截滑动"));
+        idle(3200);
+        assertEquals(View.VISIBLE, badge().getVisibility());
+        touch(MotionEvent.ACTION_UP, 140, 3300);
+        idle(3100);
+        assertSame(surface, overlay());
+        assertEquals(View.GONE, badge().getVisibility());
+        touch(MotionEvent.ACTION_DOWN, 140, 0);
+        touch(MotionEvent.ACTION_UP, 440, 80);
+        assertEquals(View.VISIBLE, badge().getVisibility());
+        assertTrue(foreground.getGesturesDispatched().isEmpty());
+    }
+
+    @Test public void repeatSwipeRestartsTimeoutAndReentryIsQuiet() {
+        navigate("sample.app", true);
+        touch(MotionEvent.ACTION_DOWN, 140, 0);
+        touch(MotionEvent.ACTION_UP, 440, 80);
+        idle(2200);
+        touch(MotionEvent.ACTION_DOWN, 440, 0);
+        touch(MotionEvent.ACTION_UP, 140, 80);
+        idle(1000);
+        assertEquals(View.VISIBLE, badge().getVisibility());
+        navigate("sample.app", false);
+        navigate("sample.app", true);
+        assertEquals(View.GONE, badge().getVisibility());
+        idle(3100);
+        assertEquals(View.GONE, badge().getVisibility());
+    }
+
+    @Test public void horizontalMotionAndCancelledDragLeaveNoReminder() {
+        navigate("sample.app", true);
+        touch(MotionEvent.ACTION_DOWN, 120, 250, 0);
+        touch(MotionEvent.ACTION_UP, 240, 251, 80);
+        assertEquals(View.GONE, badge().getVisibility());
+        touch(MotionEvent.ACTION_DOWN, 280, 0);
+        touch(MotionEvent.ACTION_MOVE, 150, 40);
+        touch(MotionEvent.ACTION_CANCEL, 150, 60);
+        assertEquals(View.GONE, badge().getVisibility());
+        assertTrue(foreground.getGesturesDispatched().isEmpty());
     }
 
     @Test public void verticalSwipeNeverReplayedButStationaryTapIs() {

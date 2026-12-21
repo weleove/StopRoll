@@ -21,6 +21,7 @@ import static android.view.WindowManager.LayoutParams.*;
 
 /** A non-focusable central touch surface. Navigation and the right-hand controls stay native. */
 final class GuardOverlay {
+    private static final long HINT_DURATION_MS = 3000;
     private final VideoGuardService service;
     private final WindowManager manager;
     private final Handler main;
@@ -30,7 +31,7 @@ final class GuardOverlay {
     private final WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
             TYPE_ACCESSIBILITY_OVERLAY, FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL
             | FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
-    private final Runnable clearHint = this::showBadge;
+    private final Runnable clearHint = this::resetBadge;
     private int window = -1;
     private String pkg;
     private int generation;
@@ -83,7 +84,7 @@ final class GuardOverlay {
         layout.height = h;
         layout.flags &= ~FLAG_NOT_TOUCHABLE;
         manual = pinned;
-        showBadge();
+        resetBadge();
         manager.addView(layer, layout);
         window = id;
         pkg = packageName;
@@ -98,24 +99,38 @@ final class GuardOverlay {
         if (layer.getParent() != null) manager.removeViewImmediate(layer);
     }
 
-    private void showBadge() {
-        badge.setText(manual ? "手动防滑  ·  点此解除" : "防滑中  ·  点此解除");
+    private void resetBadge() {
+        // A hidden dismiss button must not consume taps intended for the player.
+        if (manual) badge.setText("手动防滑  ·  点此解除");
+        badge.setVisibility(manual ? View.VISIBLE : View.GONE);
+    }
+
+    private void trackDrag(float x, float y) {
+        boolean wasVertical = stroke.wasVertical();
+        stroke.move(x, y);
+        if (!wasVertical && stroke.wasVertical()) {
+            main.removeCallbacks(clearHint);
+            badge.setText("已拦截滑动  ·  点此解除");
+            badge.setVisibility(View.VISIBLE);
+        }
     }
 
     private boolean onTouch(MotionEvent e) {
         float x = e.getRawX(), y = e.getRawY();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> stroke.down(x, y);
-            case MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> stroke.cancel();
-            case MotionEvent.ACTION_MOVE -> stroke.move(x, y);
+            case MotionEvent.ACTION_POINTER_DOWN -> stroke.cancel();
+            case MotionEvent.ACTION_CANCEL -> {
+                stroke.cancel();
+                if (stroke.wasVertical()) resetBadge();
+            }
+            case MotionEvent.ACTION_MOVE -> trackDrag(x, y);
             case MotionEvent.ACTION_UP -> {
-                stroke.move(x, y);
+                trackDrag(x, y);
                 if (stroke.isTap(e.getEventTime() - e.getDownTime())) {
                     forwardTap(x, y);
                 } else if (stroke.wasVertical()) {
-                    badge.setText("已拦截滑动  ·  点此解除");
-                    main.removeCallbacks(clearHint);
-                    main.postDelayed(clearHint, 1100);
+                    main.postDelayed(clearHint, HINT_DURATION_MS);
                 }
             }
         }

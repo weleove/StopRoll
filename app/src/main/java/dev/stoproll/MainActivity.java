@@ -80,8 +80,8 @@ public final class MainActivity extends Activity {
         ui.add(body, scope, 14);
 
         ui.add(body, ui.text("使用方法", 18, INK, true), 26);
-        tip(body, "1", "点进竖屏短视频", "识别成功后会出现「防滑中」。从画面中间上下滑动，不会切换视频。");
-        tip(body, "2", "保留常用操作", "轻点画面可播放或暂停。右侧按钮、底部和边缘留给原应用。长按或横滑前，先点提示条解除。");
+        tip(body, "1", "点进竖屏短视频", "识别后自动防滑，观看时不显示提示。从画面中间上下滑动时，才会出现「已拦截滑动」。");
+        tip(body, "2", "保留常用操作", "轻点画面可播放或暂停。右侧按钮、底部和边缘留给原应用。想解除防滑，上下滑一下，再点提示条。");
         tip(body, "3", "没识别到？手动锁定", "在系统快捷设置里添加「本页防滑」。播放时点它，再收起通知栏。手动防滑最长 10 分钟。");
         Button privacy = ui.button("无障碍权限与隐私", GREEN, FAINT);
         privacy.setOnClickListener(v -> openSettings());
