@@ -47,6 +47,39 @@ public class DetectionTest {
                 "com.bilibili.video.videodetail.VideoDetailsActivity").matches());
     }
 
+    @Test public void biliHomeDoesNotBecomeAViewerWhenPreviewStarts() {
+        VideoSignals home = new VideoSignals("tv.danmaku.bili", "tv.danmaku.bili.MainActivityV2");
+        home.add("video_pager", "ViewPager", "", true, false, 0, .08f, 1, .92f);
+        home.add("player", "TextureView", "暂停", false, false, 0, .1f, 1, .8f);
+        rail(home);
+        assertFalse(home.matches());
+    }
+
+    @Test public void biliHomeNavigationOverridesStaleStoryActivity() {
+        VideoSignals page = new VideoSignals("com.bilibili.app.in",
+                "com.bilibili.video.story.StoryVideoActivity");
+        assertTrue(page.matches());
+        page.add("", "TextView", "首页", false, false, .02f, .91f, .17f, .97f);
+        page.add("", "TextView", "我的", false, false, .83f, .91f, .99f, .97f);
+        assertFalse(page.matches());
+    }
+
+    @Test public void biliPreviewControlsWithoutActivityDoNotProveFullscreenPlayback() {
+        VideoSignals page = new VideoSignals("tv.danmaku.bili", "");
+        page.add("feed_video", "ViewPager", "", true, false, 0, 0, 1, 1);
+        page.add("", "SurfaceView", "", false, false, 0, .45f, 1, .83f);
+        page.add("video_progress", "SeekBar", "暂停播放", false, false, .1f, .81f, .9f, .83f);
+        rail(page);
+        assertFalse(page.matches());
+    }
+
+    @Test public void biliImmersiveVideoStillWorksWithoutActivity() {
+        VideoSignals page = new VideoSignals("tv.danmaku.bili", "");
+        page.add("", "SurfaceView", "", false, false, 0, .04f, 1, .95f);
+        rail(page);
+        assertTrue(page.matches());
+    }
+
     @Test public void galleryOrListDoesNotSuffice() {
         VideoSignals signals = generic();
         signals.add("", "androidx.viewpager.widget.ViewPager", "", true, false, 0, 0, 1, 1);

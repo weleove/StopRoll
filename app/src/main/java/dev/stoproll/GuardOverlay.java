@@ -60,7 +60,6 @@ final class GuardOverlay {
         badge.setOnClickListener(v -> service.dismiss(window));
         FrameLayout.LayoutParams chip = new FrameLayout.LayoutParams(WRAP_CONTENT, dp(38),
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        chip.leftMargin = dp(40);
         layer.addView(badge, chip);
     }
 
@@ -69,17 +68,21 @@ final class GuardOverlay {
     }
 
     void show(int id, String packageName, Rect bounds, boolean pinned) {
-        int w = bounds.width() - dp(20 + 62);
+        int leftInset = dp(20), rightInset = dp(62);
+        int x = bounds.left + leftInset, y = bounds.top + dp(84);
+        int w = bounds.width() - leftInset - rightInset;
         int h = bounds.height() - dp(84 + 112);
         if (w < dp(120) || h < dp(140)) {
             hide();
             return;
         }
-        if (window == id && packageName.equals(pkg) && layout.width == w && layout.height == h
-                && manual == pinned) return;
+        if (window == id && packageName.equals(pkg) && manual == pinned
+                && layout.x == x && layout.y == y && layout.width == w && layout.height == h) return;
         hide();
-        layout.x = bounds.left + dp(20);
-        layout.y = bounds.top + dp(84);
+        // Give the badge equal insets from both page edges without shrinking the touch surface.
+        layer.setPadding(rightInset - leftInset, 0, 0, 0);
+        layout.x = x;
+        layout.y = y;
         layout.width = w;
         layout.height = h;
         layout.flags &= ~FLAG_NOT_TOUCHABLE;

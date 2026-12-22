@@ -98,6 +98,36 @@ public class GuardServiceTest {
         return (TextView) overlay().getChildAt(0);
     }
 
+    private void assertBadgeCentered() {
+        idle(50);
+        TextView hint = badge();
+        assertEquals(View.VISIBLE, hint.getVisibility());
+        assertTrue(hint.getWidth() > 0);
+        Rect page = new Rect();
+        foreground.root.getBoundsInScreen(page);
+        int[] position = new int[2];
+        hint.getLocationOnScreen(position);
+        assertEquals(page.exactCenterX(), position[0] + hint.getWidth() / 2f, 0.5f);
+    }
+
+    @Test public void swipeHintIsCenteredOnThePage() {
+        navigate("sample.video", true);
+        touch(MotionEvent.ACTION_DOWN, 440, 0);
+        touch(MotionEvent.ACTION_UP, 140, 80);
+        assertBadgeCentered();
+    }
+
+    @Test public void manualHintFollowsThePageCenterWhenTheWindowMoves() {
+        navigate("sample.video", false);
+        foreground.root.setBoundsInScreen(new Rect(0, 0, 375, 840));
+        service.requestManual();
+        idle(300);
+        assertBadgeCentered();
+        foreground.root.setBoundsInScreen(new Rect(25, 0, 400, 840));
+        idle(900);
+        assertBadgeCentered();
+    }
+
     @Test public void feedOnlyAndNoLeakingIntoNextApp() {
         navigate("sample.news", false);
         assertNull(overlay());
@@ -109,6 +139,39 @@ public class GuardServiceTest {
         assertNotNull(overlay());
         navigate("sample.news", false);
         assertNull(overlay());
+    }
+
+    private void startBiliPreview() {
+        foreground.root.setViewIdResourceName("tv.danmaku.bili:id/feed_video");
+        AccessibilityNodeInfo preview = AccessibilityNodeInfo.obtain();
+        preview.setClassName("android.view.TextureView");
+        preview.setContentDescription("暂停播放");
+        preview.setVisibleToUser(true);
+        preview.setBoundsInScreen(new Rect(0, 120, 400, 420));
+        shadowOf(foreground.root).addChild(preview);
+        AccessibilityEvent change = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        change.setPackageName("tv.danmaku.bili");
+        service.onAccessibilityEvent(change);
+        idle(300);
+    }
+
+    @Test public void biliPreviewDoesNotInterceptScrollingBeforeOrAfterOpeningVideo() {
+        navigate("tv.danmaku.bili", false);
+        startBiliPreview();
+        assertNull(overlay());
+
+        navigate("tv.danmaku.bili", true);
+        assertNotNull(overlay());
+        touch(MotionEvent.ACTION_DOWN, 440, 0);
+        touch(MotionEvent.ACTION_UP, 140, 80);
+        assertEquals(View.VISIBLE, badge().getVisibility());
+
+        navigate("tv.danmaku.bili", false);
+        startBiliPreview();
+        assertNull(overlay());
+        service.requestManual();
+        idle(300);
+        assertNotNull(overlay());
     }
 
     @Test public void pauseExclusionAndUserDismissal() {

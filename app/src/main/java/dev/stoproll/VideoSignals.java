@@ -9,15 +9,17 @@ final class VideoSignals {
     private static final Pattern COUNT = Pattern.compile("[0-9.,万千亿kKwWmM+ ]{1,10}");
     private static final Pattern COMMENT_HEADING =
             Pattern.compile("(?:共\\s*)?[0-9.,万千亿kKwW+ ]+条?评论|评论\\s*[(（]?[0-9.,万千亿kKwW+ ]+[)）]?");
-    private final boolean knownPlayer;
+    private final boolean bilibili, knownPlayer;
+    private boolean biliHome, biliViewer;
     private boolean shortFeed, player, largePlayer, paging, scrolling, panel;
     private int actions, sideActions, bottomActions, sideCounts;
     private float topControl = 1, bottomControl;
 
     VideoSignals(String pkg, String activity) {
         String name = compact(activity);
-        knownPlayer = ((pkg.equals("tv.danmaku.bili") || pkg.equals("com.bilibili.app.in"))
-                && name.contains("video.story.story") && name.endsWith("activity"))
+        bilibili = pkg.equals("tv.danmaku.bili") || pkg.equals("com.bilibili.app.in");
+        biliHome = bilibili && endsWithAny(name, ".mainactivity", ".mainactivityv2", ".homeactivity");
+        knownPlayer = (bilibili && name.contains("video.story.story") && name.endsWith("activity"))
                 || (pkg.equals("com.tencent.mm") && endsWithAny(name,
                     ".finderhomeui", ".finderhomeaffinityui", ".findervideotimelineui"))
                 || endsWithAny(name, ".shortvideoactivity", ".shortvideoplayactivity",
@@ -36,6 +38,11 @@ final class VideoSignals {
         boolean full = w >= .76f && h >= .68f;
         boolean small = w <= .43f && h <= .15f;
         boolean side = small && left >= .67f && top >= .17f && bottom <= .98f;
+        // Visible home tabs can be fresher than the last window-state event after Back.
+        if (bilibili && small && top >= .84f
+                && ((left < .20f && text.startsWith("首页")) || (right > .80f && text.equals("我的")))) {
+            biliHome = true;
+        }
         if (editing || has(key, "commentpanel", "commentlist", "commentsheet", "commentdialog",
                 "commentrecycler", "replylist", "sharesheet", "sharepanel", "bottomsheetdialog")
                 || has(cls, "commentpanel", "commentsheet", "commentdialog")
@@ -48,6 +55,7 @@ final class VideoSignals {
             paging |= has(cls, "viewpager", "verticalpager", "snaphelper")
                     || has(key, "viewpager", "verticalpager", "videopager");
             shortFeed |= feedName(key) || feedName(cls);
+            if (bilibili) biliViewer |= immersiveName(key) || immersiveName(cls);
         }
         if (w >= .70f && h >= .32f) {
             boolean media = has(key, "videoview", "player", "videocontainer", "videosurface",
@@ -55,6 +63,7 @@ final class VideoSignals {
                     || has(cls, "videoview", "surfaceview", "textureview", "player");
             player |= media;
             largePlayer |= full && media;
+            if (bilibili && full && media) biliViewer = true;
         }
         largePlayer |= cls.endsWith("seekbar") && w > .65f && top > .76f;
         player |= has(key, "playpause", "videoprogress", "videoseek", "playerprogress")
@@ -82,13 +91,16 @@ final class VideoSignals {
     }
 
     boolean matches() {
-        if (panel) return false;
+        if (panel || biliHome) return false;
+        if (knownPlayer) return true;
+        // A feed pager, a preview's seek bar and counts from other cards can coexist on Bilibili.
+        // Without a known activity, require a page-sized player or dedicated video container.
+        if (bilibili && !biliViewer) return false;
         int total = Integer.bitCount(actions);
         int side = Integer.bitCount(sideActions);
         boolean rail = bottomControl - topControl >= .115f
                 && (side >= 2 || side + sideCounts >= 3);
-        return knownPlayer
-                || (shortFeed && (player || paging || (scrolling && total >= 2) || rail))
+        return (shortFeed && (player || paging || (scrolling && total >= 2) || rail))
                 || (largePlayer && (paging || scrolling) && Integer.bitCount(bottomActions) >= 2)
                 || (player && rail && (paging || scrolling || total >= 2));
     }
@@ -109,10 +121,14 @@ final class VideoSignals {
         return name.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
     }
 
+    private static boolean immersiveName(String name) {
+        return has(name, "shortvideo", "verticalvideo", "storyvideo", "immersivevideo");
+    }
+
     private static boolean feedName(String name) {
-        return has(name, "shortvideo", "videofeed", "verticalvideo", "videopager", "reelviewer",
-                "reelsviewer", "shortsplayer", "shortscontainer", "reelwatch", "storyvideo",
-                "feedvideo", "immersivevideo", "videostream", "videorecommendpager");
+        return immersiveName(name) || has(name, "videofeed", "videopager", "reelviewer",
+                "reelsviewer", "shortsplayer", "shortscontainer", "reelwatch", "feedvideo",
+                "videostream", "videorecommendpager");
     }
 
     private static boolean has(String text, String... parts) {
